@@ -1,0 +1,42 @@
+[
+  {
+    "key": "imports",
+    "status": "changed",
+    "fingerprint": "661c792617713609",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Six `use` lines, all for verification. `use vstd::prelude::*;` (crate root, `proofs`, `spec`, `tables`) brings in the `verus!` macro. `use crate::spec::*;` and `use crate::tables::*;` in `proofs` import ghost items, which a normal build erases; both carry `#[allow(unused_imports)]`. In the expanded crate, `proofs` contains only its three imports, `spec` only its one, and `trusted` nothing. The risk to check is that a glob import changes how a name or method in the executable code resolves. It does not: every method the lookups call (`is_ascii`, `get`, `unwrap_or`, `get_unchecked`, `wrapping_shr`) is an inherent method, which takes precedence over trait methods, and the compiled code is unchanged. The optimized LLVM IR of upstream and `verus_fixed` is identical, for both lookup functions and all three tables; only the crate hash in symbol names and the symbol GUIDs differ (rustc 1.100.0, `--release -C codegen-units=1 -Zcross-crate-inline-threshold=never`, the last so that the functions are compiled in the library rather than inlined into callers). Same fingerprint as for `verus/`."
+  },
+  {
+    "key": "static LEAF",
+    "status": "changed",
+    "fingerprint": "7be561cfe38d0109",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Only the initializer's syntax changed: `{ Align64([...]) }` instead of `Align64([...])`. The diff marks every line only because rustc's printer re-indents the array inside the block. Why: Verus lets a proof see a static's contents only if it is written `exec static LEAF: Align64<[u8; 8064]> ensures LEAF.0 == spec_leaf() { ... }`, which erases to this block. With the plain `= Align64([...])` form, as in `verus_human_writtent_spec/src/tables.rs`, the value is invisible to proofs (in a three-element test, `assert(S.0[1] == 2)` fails). A static's initializer is evaluated at compile time, so the block adds no runtime code. Checked: same type, visibility and `Align64` wrapper (`repr(C, align(64))`, not reported as changed); the bytes equal `src/tables.rs`, with `diff <(sed -n '/^pub(crate) static TRIE_START/,$p' src/tables.rs | grep -o '0x[0-9A-F]\\{2\\}') <(sed -n '/^macro_rules! trie_start_data/,/^verus!/p' verus_fixed/src/tables.rs | grep -o '0x[0-9A-F]\\{2\\}')` (prints nothing: all 10,368 bytes of the three tables are equal, in order); and the optimized LLVM IR holds the same 8,064-byte constant in both crates. The data is written once, in `macro_rules! leaf_data` (`verus_fixed/src/tables.rs`), which the static and its ghost copy `spec_leaf` both expand; `tools/gen_tables.py` generates the file from `src/tables.rs` and reproduces it exactly. Same fingerprint as for `verus/`."
+  },
+  {
+    "key": "static TRIE_CONTINUE",
+    "status": "changed",
+    "fingerprint": "174b3aae24489b20",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same change as `static LEAF` (see its explanation): a block initializer, needed for the `exec static TRIE_CONTINUE: Align8<[u8; 1793]> ensures TRIE_CONTINUE.0 == spec_trie_continue() { ... }` form. Same type, visibility and `Align8` wrapper. The 1,793 bytes equal `src/tables.rs` (the command in the `static LEAF` explanation checks all three tables), and the optimized LLVM IR holds the same constant in both crates. Same fingerprint as for `verus/`."
+  },
+  {
+    "key": "static TRIE_START",
+    "status": "changed",
+    "fingerprint": "93f3db9f7e1c0aeb",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Same change as `static LEAF` (see its explanation): a block initializer, needed for the `exec static TRIE_START: Align8<[u8; 511]> ensures TRIE_START.0 == spec_trie_start() { ... }` form. Same type, visibility and `Align8` wrapper. The 511 bytes equal `src/tables.rs` (the command in the `static LEAF` explanation checks all three tables), and the optimized LLVM IR holds the same constant in both crates. Same fingerprint as for `verus/`."
+  },
+  {
+    "key": "file Cargo.toml",
+    "status": "changed",
+    "fingerprint": "21ff0f23a164e07f",
+    "reviewer": "Shawn",
+    "note": "",
+    "agent_note": "Three additions, all for Verus; nothing else differs (dependencies for tests and benches, `[patch.crates-io]`, docs.rs metadata are unchanged). (1) `vstd = { version = \"=0.0.0-2026-11-22-0344\", default-features = false }`: the `verus!` macro must run in a normal build too, where it erases the ghost code. The version is the one released with Verus 0.2026.11.22. (2) `[workspace]` with no members: upstream's `diagram` and `generate` members were not copied, so the copy is a standalone package. (3) `[package.metadata.verus] verify = true`, read only by `cargo verus`. Before approving, weigh two consequences of (1). Both also apply to `verus/` (same fingerprint), and no test detects them. (a) The copy cannot replace upstream for anyone who uses proc-macro2 or syn, which are unicode-ident's main users. vstd's proc macros depend on proc-macro2 and syn, which depend on unicode-ident. So a project that uses proc-macro2 and patches unicode-ident to this copy fails with Cargo's `cyclic package dependency` error (reproduced; patching it to upstream builds). The copy builds on its own only because the proc macros then use crates.io's unicode-ident, a different package. (b) `rust-version = \"1.71\"` is no longer met. With the lockfile, the added tree includes hashbrown 0.17.2 and indexmap 2.14.2 (through verus_state_machines_macros), which require Rust 1.85. vstd declares no `rust-version`. Not tested on 1.71: no such toolchain is installed here. Also, vstd does not build for `msp430-none-elf` (it needs atomics), though upstream does; it does build for `thumbv7em-none-eabihf`. Details: `verus_fixed/ISSUES.md`, item 8."
+  }
+]
