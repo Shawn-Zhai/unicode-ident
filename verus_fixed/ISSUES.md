@@ -161,7 +161,7 @@ from the ranges, with or without ASCII), 126 leaf chunks (8,064 / 64), and
 10,408 bytes (the two `u128` masks plus the three tables with their alignment
 padding).
 
-## 5. (New) The verified contract was not the developer's specification, and callers could not use it
+## 5. (New) Verified callers in other crates could not use the contract
 
 `../verus/` proved
 
@@ -170,32 +170,30 @@ pub fn is_xid_start(ch: char) -> (result: bool)
     ensures result == spec::is_xid_start(ch),
 ```
 
-Here `spec::is_xid_start(ch)` is `in_table(xid_start_table()@, ch as u32)`: an
-existential over the 702 `ucd-generate` ranges, held in an opaque function,
-in the private module `spec`. The developer's specification, in
-`../verus_human_writtent_spec/src/lib.rs`, is
+Claude wrote that verification without an external specification, so it
+chose its own. `spec::is_xid_start(ch)` is `in_table(xid_start_table()@, ch
+as u32)`: membership in the 702 `ucd-generate` ranges. The choice is sound,
+and it means exactly what the developer's specification means (see below).
+XID_Continue is the same.
 
-```rust
-pub fn is_xid_start(ch: char) -> (result: bool)
-    ensures result == spec_is_xid_start(ch),
-```
+The problem is how the contract is stated. The table is
+`#[verifier::opaque]`, and both functions live in the private module `spec`.
+Verus shows a caller only a function's `ensures`, so a verified caller in
+another crate learns `result == spec::is_xid_start(c)` and nothing more. It
+cannot reveal the table, or even name it. A small client crate was verified
+against each copy, using Verus `--export` and `--import`:
 
-Here `spec_is_xid_start` is a public, transparent decision tree over the code
-point. XID_Continue is the same in both copies. Nothing in `../verus/` related
-the two specifications, and that caused two problems:
+- Against `../verus/`, `assert(is_xid_start('a'))`,
+  `assert(!is_xid_start('1'))` and `assert(is_xid_continue('_'))` all fail.
+  Naming the specification, `unicode_ident::spec::is_xid_start`, is error
+  E0603 (private module).
+- Against this copy, the same assertions are proved. The client can also name
+  the specification, and prove `spec_is_xid_start(c) ==>
+  spec_is_xid_continue(c)`.
 
-- **The proof did not establish the developer's contract.** The two
-  specifications happen to agree (see below), but no proof checked that.
-- **Verified callers could not use the contract.** A small client crate was
-  verified against each copy, using Verus `--export` and `--import`.
-  - Against `../verus/`, `assert(is_xid_start('a'))` and
-    `assert(!is_xid_start('1'))` both fail. The client cannot even name the
-    specification: `unicode_ident::spec::is_xid_start` is error E0603
-    (private module). Revealing the opaque table would need the same private
-    path.
-  - Against this copy, the same client verifies. It can also prove
-    `spec_is_xid_start(c) ==> spec_is_xid_continue(c)` from the public
-    specifications alone.
+Inside the crate this never showed, because Claude's own proofs could reveal
+the table. A client-crate test would have caught it; here it came to light
+through the comparison with the developer's specification.
 
 Neither specification is wrong. Outside Verus, both were evaluated for every
 one of the 1,112,064 `char`s, and compared with three other sources: the
@@ -203,12 +201,15 @@ crate's actual results, `tests/tables/tables.rs`, and Unicode 18.0.0's
 `DerivedCoreProperties.txt` (downloaded from unicode.org). All five agree on
 every code point: 158,716 have XID_Start and 162,081 have XID_Continue.
 
-**Fixed in this copy.** `src/lib.rs` is the developer's file plus proof calls,
-so the functions ensure exactly the developer's postconditions.
-`lemma_spec_start` and `lemma_spec_continue` in `src/proofs.rs` prove that the
-ranges agree with the decision trees (`by (compute)`; see `README.md`). So the
-ranges are no longer trusted. Changing the specification makes the proof
-fail; for example, shrinking one of its ranges by a code point.
+**Fixed in this copy** by adopting the developer's specification, which is
+public and transparent: `spec_is_xid_start` is a decision tree that the
+solver can evaluate on any character. `src/lib.rs` is the developer's file
+plus proof calls, so the functions ensure exactly the developer's
+postconditions. `lemma_spec_start` and `lemma_spec_continue` in
+`src/proofs.rs` prove that Claude's ranges agree with the decision trees
+(`by (compute)`; see `README.md`), so the existing proof carries over. As a
+side effect, the ranges are now checked against the developer's
+specification rather than trusted.
 
 ## 6. (New) `../verus/README.md` cites an approvals file that does not exist
 

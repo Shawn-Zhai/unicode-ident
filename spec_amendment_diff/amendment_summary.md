@@ -130,8 +130,10 @@ evaluate it.
 - **No disagreement in meaning.** Both specs agree on all 1,112,064 `char`s.
   They also agree with the crate's actual output, and with Unicode 18.0.0's
   `DerivedCoreProperties.txt` (158,716 XID_Start and 162,081 XID_Continue code
-  points). The new `ensures` clauses are restatements: logically, callers are
-  promised nothing new.
+  points). Logically, the new `ensures` clauses promise nothing new, since
+  they are equivalent to the old ones. `amendment_notes.json` labels them
+  `gap` because of what callers outside the crate can now prove, not because
+  anything new is true.
 - **No mistakes in the developer's spec, but it could not be proved as
   written.** Its `tables.rs` declares the tables as `exec static NAME: T =
   ...;`, and Verus does not let a proof see the value of a static declared

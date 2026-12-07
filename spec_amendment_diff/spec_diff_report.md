@@ -10,13 +10,14 @@ A *clause* is one comma-separated expression after `requires` or `ensures`. Each
 
 ## Conclusions (from the notes)
 
-The amendment changes which specification `is_xid_start` and `is_xid_continue` are proved against, not what they do. No executable code changed: 0 lines here, and the change detector and identical optimized LLVM IR confirm it.
+Claude wrote its verification without an external reference, so it chose its own specification: the `ucd-generate` range tables, in a private module. That choice is sound, and it means exactly what the developer's specification means. The amendment makes `is_xid_start` and `is_xid_continue` prove the developer's postconditions instead. No executable code changed: 0 lines here, and the change detector and identical optimized LLVM IR confirm it.
 
-- **Contract.** The two functions now ensure the developer's `spec_is_xid_start(ch)` and `spec_is_xid_continue(ch)`, instead of Claude's `spec::is_xid_start(ch)` and `spec::is_xid_continue(ch)`. The two new spec functions are the developer's decision trees, copied verbatim: `diff <(sed -n '272,2030p' verus_human_writtent_spec/src/lib.rs) <(sed -n '279,2037p' verus_fixed/src/lib.rs)` prints nothing.
-- **Value: a restatement.** The old and new contracts are equivalent, which `lemma_spec_start` and `lemma_spec_continue` prove for every `char`. So callers are promised nothing new in logical terms. In practice, verified callers in other crates gain a contract they can use. The old one lived in a private module behind an opaque table, and a client crate could not prove even `is_xid_start('a')` (`verus_fixed/ISSUES.md`, item 5).
+- **Value: a contract callers can use (`gap`).** Verus shows a caller only a function's `ensures`. Claude's contract named a function in the private module `spec`, defined through an opaque table, so verified code in other crates could not prove anything about the result: not even `is_xid_start('a')`. The developer's `spec_is_xid_start` and `spec_is_xid_continue` are public and transparent, so callers can name them and the solver can evaluate them. Logically the old and new contracts are equivalent (`lemma_spec_start` and `lemma_spec_continue` prove it for every `char`), so the `gap` is in what callers can prove, not in what is true. See `verus_fixed/ISSUES.md`, item 5.
 - **Proof work.** Two new bridge lemmas, and four lemmas re-targeted to the developer's spec, with one `ensures` line and one call each. Neither version has preconditions, so none changed.
-- **Trusted base.** No trusted constructs were added. The crate verifies with `--no-cheating` (56 verified, 0 errors). The `ucd-generate` ranges, which the original trusted as its specification, are now checked against the developer's spec. The bridge lemmas rely on Verus's interpreter (`by (compute)`), which the original's `by (compute_only)` checker already relied on.
+- **Trusted base.** No trusted constructs were added. The crate verifies with `--no-cheating` (56 verified, 0 errors). As a side effect, the `ucd-generate` ranges are now checked against the developer's spec rather than trusted. The bridge lemmas rely on Verus's interpreter (`by (compute)`), which the original's `by (compute_only)` checker already relied on.
 - **Everything else is documentation:** the module docs of `proofs`, `spec` and `trusted`, two doc comments in `spec.rs`, and the comment above the `mod` declarations in `lib.rs`.
+
+The developer's spec functions are copied verbatim: `diff <(sed -n '272,2030p' verus_human_writtent_spec/src/lib.rs) <(sed -n '279,2037p' verus_fixed/src/lib.rs)` prints nothing.
 
 ## Summary
 
@@ -44,7 +45,7 @@ Items: the changed items of that kind, in the specification + outside it (an ite
 
 | kind | meaning | items | clauses added |
 |---|---|---|---|
-| restatement | states a reference clause that already follows from the original's contract: nothing new for callers, but the two specs are now visibly reconciled | 4 + 0 | 2 |
+| gap | adds a true guarantee that the original contract lacked: callers can prove more | 4 + 0 | 2 |
 | bridge | ghost definitions or lemmas that relate the reference's vocabulary to the original's | 0 + 2 | 0 |
 | proof | proof work needed to prove the reference's clauses | 0 + 4 | 0 |
 | doc | comments and documentation only | 0 + 6 | 0 |
@@ -53,24 +54,24 @@ Items: the changed items of that kind, in the specification + outside it (an ite
 
 | item | kind | status | specification lines | clauses (added / removed) | value |
 |---|---|---|---|---|---|
-| `crate :: fn is_xid_start` | exec fn | changed | +1 −2 | 1 / 1 | restatement |
-| `crate :: fn is_xid_continue` | exec fn | changed | +1 −1 | 1 / 1 | restatement |
-| `crate :: fn spec_is_xid_start` | spec fn | added | +1086 −0 |  | restatement |
-| `crate :: fn spec_is_xid_continue` | spec fn | added | +670 −0 |  | restatement |
+| `crate :: fn is_xid_start` | exec fn | changed | +1 −2 | 1 / 1 | gap |
+| `crate :: fn is_xid_continue` | exec fn | changed | +1 −1 | 1 / 1 | gap |
+| `crate :: fn spec_is_xid_start` | spec fn | added | +1086 −0 |  | gap |
+| `crate :: fn spec_is_xid_continue` | spec fn | added | +670 −0 |  | gap |
 
 ## Changed
 
 ### `crate :: fn is_xid_start`
 
 Kind: exec fn · specification lines +1 −2  
-Value: **restatement**  
-Explanation: The `ensures` now states the developer's contract, `result == spec_is_xid_start(ch)`, word for word as in `verus_human_writtent_spec/src/lib.rs` (on one line, as that file writes it, hence +1 −2). It replaces `result == spec::is_xid_start(ch)`, and the two are equivalent: `lemma_spec_start` proves `spec_is_xid_start(ch) == spec::is_xid_start(ch)` for every `char`. So this is classified as a restatement, not a new guarantee. The classification is by meaning. What changes for callers is usability: the old clause named a function in the private module `spec`, defined through an opaque table. A client crate verified against `verus/` could not name it (error E0603), nor prove `is_xid_start('a')`; against `verus_fixed`, the same client verifies. The function body and its proof calls are unchanged; the lemmas it calls now conclude the new clause. See `verus_fixed/ISSUES.md`, item 5.  
+Value: **gap**  
+Explanation: The `ensures` now states the developer's contract, `result == spec_is_xid_start(ch)`, word for word as in `verus_human_writtent_spec/src/lib.rs` (on one line, as that file writes it, hence +1 −2). It replaces `result == spec::is_xid_start(ch)`. Logically the two are equivalent: `lemma_spec_start` proves `spec_is_xid_start(ch) == spec::is_xid_start(ch)` for every `char`. It is classified `gap` because of what callers in other crates can prove. The old clause named a function in the private module `spec`, defined through an opaque table, so such a caller could not name it (error E0603), nor prove anything about the result: `assert(is_xid_start('a'))`, `assert(!is_xid_start('1'))` and `assert(is_xid_continue('_'))` all fail against `verus/`. Against `verus_fixed`, the same client proves all three. The function body and its proof calls are unchanged; the lemmas it calls now conclude the new clause. See `verus_fixed/ISSUES.md`, item 5.  
 Original: [verus/src/lib.rs:277-297](../verus/src/lib.rs#L277-L297)  
 Amended: [verus_fixed/src/lib.rs:2039-2058](../verus_fixed/src/lib.rs#L2039-L2058)
 
 | | clause | value |
 |---|---|---|
-| + ensures [verus_fixed/src/lib.rs:2041](../verus_fixed/src/lib.rs#L2041) | `result == spec_is_xid_start(ch)` | restatement |
+| + ensures [verus_fixed/src/lib.rs:2041](../verus_fixed/src/lib.rs#L2041) | `result == spec_is_xid_start(ch)` | gap |
 | − ensures [verus/src/lib.rs:280](../verus/src/lib.rs#L280) | `result == spec::is_xid_start(ch)` |  |
 
 Original [verus/src/lib.rs:279-280](../verus/src/lib.rs#L279-L280) · Amended [verus_fixed/src/lib.rs:2041](../verus_fixed/src/lib.rs#L2041)
@@ -87,14 +88,14 @@ Original [verus/src/lib.rs:279-280](../verus/src/lib.rs#L279-L280) · Amended [v
 ### `crate :: fn is_xid_continue`
 
 Kind: exec fn · specification lines +1 −1  
-Value: **restatement**  
-Explanation: The `ensures` now states the developer's contract, `result == spec_is_xid_continue(ch)`, word for word as in `verus_human_writtent_spec/src/lib.rs`. It replaces `result == spec::is_xid_continue(ch)`, and the two are equivalent: `lemma_spec_continue` proves `spec_is_xid_continue(ch) == spec::is_xid_continue(ch)` for every `char`. So this is classified as a restatement, not a new guarantee. The classification is by meaning. What changes for callers is usability: the old clause named a function in the private module `spec`, defined through an opaque table. A client crate verified against `verus/` could not name it (error E0603), nor prove `is_xid_start('a')`; against `verus_fixed`, the same client verifies. The function body and its proof calls are unchanged; the lemmas it calls now conclude the new clause. See `verus_fixed/ISSUES.md`, item 5.  
+Value: **gap**  
+Explanation: The `ensures` now states the developer's contract, `result == spec_is_xid_continue(ch)`, word for word as in `verus_human_writtent_spec/src/lib.rs`. It replaces `result == spec::is_xid_continue(ch)`. Logically the two are equivalent: `lemma_spec_continue` proves `spec_is_xid_continue(ch) == spec::is_xid_continue(ch)` for every `char`. It is classified `gap` because of what callers in other crates can prove. The old clause named a function in the private module `spec`, defined through an opaque table, so such a caller could not name it (error E0603), nor prove anything about the result: `assert(is_xid_start('a'))`, `assert(!is_xid_start('1'))` and `assert(is_xid_continue('_'))` all fail against `verus/`. Against `verus_fixed`, the same client proves all three. The function body and its proof calls are unchanged; the lemmas it calls now conclude the new clause. See `verus_fixed/ISSUES.md`, item 5.  
 Original: [verus/src/lib.rs:299-319](../verus/src/lib.rs#L299-L319)  
 Amended: [verus_fixed/src/lib.rs:2060-2080](../verus_fixed/src/lib.rs#L2060-L2080)
 
 | | clause | value |
 |---|---|---|
-| + ensures [verus_fixed/src/lib.rs:2063](../verus_fixed/src/lib.rs#L2063) | `result == spec_is_xid_continue(ch)` | restatement |
+| + ensures [verus_fixed/src/lib.rs:2063](../verus_fixed/src/lib.rs#L2063) | `result == spec_is_xid_continue(ch)` | gap |
 | − ensures [verus/src/lib.rs:302](../verus/src/lib.rs#L302) | `result == spec::is_xid_continue(ch)` |  |
 
 Original [verus/src/lib.rs:301-302](../verus/src/lib.rs#L301-L302) · Amended [verus_fixed/src/lib.rs:2062-2063](../verus_fixed/src/lib.rs#L2062-L2063)
@@ -113,8 +114,8 @@ Original [verus/src/lib.rs:301-302](../verus/src/lib.rs#L301-L302) · Amended [v
 ### `crate :: fn spec_is_xid_start`
 
 Kind: spec fn · specification lines +1086 −0 · not diffed: comment +1 −0  
-Value: **restatement**  
-Explanation: The developer's definition of XID_Start, a decision tree over the code point, copied verbatim with its doc comment. Lines 272–2030 of `verus_human_writtent_spec/src/lib.rs` (this function and `spec_is_xid_continue`) equal lines 279–2037 of `verus_fixed/src/lib.rs`: `diff <(sed -n '272,2030p' verus_human_writtent_spec/src/lib.rs) <(sed -n '279,2037p' verus_fixed/src/lib.rs)` prints nothing. It is added only so that the reference clause can be stated. It is `pub open`, so verified callers can name and evaluate it, and it is ghost code, erased in a normal build. `lemma_spec_start` proves that it agrees with the original's ranges for every `char`. Outside Verus, it was also checked against Unicode 18.0.0's `DerivedCoreProperties.txt` for every code point.  
+Value: **gap**  
+Explanation: The developer's definition of XID_Start, a decision tree over the code point, copied verbatim with its doc comment. Lines 272–2030 of `verus_human_writtent_spec/src/lib.rs` (this function and `spec_is_xid_continue`) equal lines 279–2037 of `verus_fixed/src/lib.rs`: `diff <(sed -n '272,2030p' verus_human_writtent_spec/src/lib.rs) <(sed -n '279,2037p' verus_fixed/src/lib.rs)` prints nothing. This is what makes the contract usable outside the crate. The function is `pub open`, so verified callers can name it, and the solver can evaluate the tree on any character. Claude's `spec::is_xid_start` was private and defined through an opaque table. It is ghost code, erased in a normal build. `lemma_spec_start` proves that it agrees with Claude's ranges for every `char`. Outside Verus, it was also checked against Unicode 18.0.0's `DerivedCoreProperties.txt` for every code point.  
 Amended: [verus_fixed/src/lib.rs:279-1365](../verus_fixed/src/lib.rs#L279-L1365)
 
 Amended [verus_fixed/src/lib.rs:280-1365](../verus_fixed/src/lib.rs#L280-L1365)
@@ -1214,8 +1215,8 @@ Amended [verus_fixed/src/lib.rs:280-1365](../verus_fixed/src/lib.rs#L280-L1365)
 ### `crate :: fn spec_is_xid_continue`
 
 Kind: spec fn · specification lines +670 −0 · not diffed: comment +1 −0  
-Value: **restatement**  
-Explanation: The developer's definition of XID_Continue, `spec_is_xid_start(ch) || <decision tree of the other XID_Continue code points>`, copied verbatim with its doc comment (the command in the `spec_is_xid_start` note checks both functions). It is added only so that the reference clause can be stated, and it is ghost code. `lemma_spec_continue` proves that it agrees with the original's ranges for every `char`.  
+Value: **gap**  
+Explanation: The developer's definition of XID_Continue, `spec_is_xid_start(ch) || <decision tree of the other XID_Continue code points>`, copied verbatim with its doc comment (the command in the `spec_is_xid_start` note checks both functions). Like `spec_is_xid_start`, it is public and transparent, which is what lets verified callers in other crates use the contract. It is ghost code. `lemma_spec_continue` proves that it agrees with Claude's ranges for every `char`.  
 Amended: [verus_fixed/src/lib.rs:1367-2037](../verus_fixed/src/lib.rs#L1367-L2037)
 
 Amended [verus_fixed/src/lib.rs:1368-2037](../verus_fixed/src/lib.rs#L1368-L2037)
