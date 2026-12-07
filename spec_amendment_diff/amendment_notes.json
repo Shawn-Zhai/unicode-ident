@@ -1,0 +1,137 @@
+{
+  "summary": "The amendment changes which specification `is_xid_start` and `is_xid_continue` are proved against, not what they do. No executable code changed: 0 lines here, and the change detector and identical optimized LLVM IR confirm it.\n\n- **Contract.** The two functions now ensure the developer's `spec_is_xid_start(ch)` and `spec_is_xid_continue(ch)`, instead of Claude's `spec::is_xid_start(ch)` and `spec::is_xid_continue(ch)`. The two new spec functions are the developer's decision trees, copied verbatim: `diff <(sed -n '272,2030p' verus_human_writtent_spec/src/lib.rs) <(sed -n '279,2037p' verus_fixed/src/lib.rs)` prints nothing.\n- **Value: a restatement.** The old and new contracts are equivalent, which `lemma_spec_start` and `lemma_spec_continue` prove for every `char`. So callers are promised nothing new in logical terms. In practice, verified callers in other crates gain a contract they can use. The old one lived in a private module behind an opaque table, and a client crate could not prove even `is_xid_start('a')` (`verus_fixed/ISSUES.md`, item 5).\n- **Proof work.** Two new bridge lemmas, and four lemmas re-targeted to the developer's spec, with one `ensures` line and one call each. Neither version has preconditions, so none changed.\n- **Trusted base.** No trusted constructs were added. The crate verifies with `--no-cheating` (56 verified, 0 errors). The `ucd-generate` ranges, which the original trusted as its specification, are now checked against the developer's spec. The bridge lemmas rely on Verus's interpreter (`by (compute)`), which the original's `by (compute_only)` checker already relied on.\n- **Everything else is documentation:** the module docs of `proofs`, `spec` and `trusted`, two doc comments in `spec.rs`, and the comment above the `mod` declarations in `lib.rs`.",
+  "items": [
+    {
+      "key": "crate :: mod proofs",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Only the comment above the three ghost module declarations changed; `mod proofs; mod spec; mod trusted;` themselves are unchanged. The comment now says that `spec` holds the ranges the proof checks the tables against, and that the specification is `spec_is_xid_start` and `spec_is_xid_continue`."
+    },
+    {
+      "key": "crate :: fn spec_is_xid_start",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's definition of XID_Start, a decision tree over the code point, copied verbatim with its doc comment. Lines 272–2030 of `verus_human_writtent_spec/src/lib.rs` (this function and `spec_is_xid_continue`) equal lines 279–2037 of `verus_fixed/src/lib.rs`: `diff <(sed -n '272,2030p' verus_human_writtent_spec/src/lib.rs) <(sed -n '279,2037p' verus_fixed/src/lib.rs)` prints nothing. It is added only so that the reference clause can be stated. It is `pub open`, so verified callers can name and evaluate it, and it is ghost code, erased in a normal build. `lemma_spec_start` proves that it agrees with the original's ranges for every `char`. Outside Verus, it was also checked against Unicode 18.0.0's `DerivedCoreProperties.txt` for every code point."
+    },
+    {
+      "key": "crate :: fn spec_is_xid_continue",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {},
+      "agent_note": "The developer's definition of XID_Continue, `spec_is_xid_start(ch) || <decision tree of the other XID_Continue code points>`, copied verbatim with its doc comment (the command in the `spec_is_xid_start` note checks both functions). It is added only so that the reference clause can be stated, and it is ghost code. `lemma_spec_continue` proves that it agrees with the original's ranges for every `char`."
+    },
+    {
+      "key": "crate :: fn is_xid_start",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {
+        "*": "restatement"
+      },
+      "agent_note": "The `ensures` now states the developer's contract, `result == spec_is_xid_start(ch)`, word for word as in `verus_human_writtent_spec/src/lib.rs` (on one line, as that file writes it, hence +1 −2). It replaces `result == spec::is_xid_start(ch)`, and the two are equivalent: `lemma_spec_start` proves `spec_is_xid_start(ch) == spec::is_xid_start(ch)` for every `char`. So this is classified as a restatement, not a new guarantee. The classification is by meaning. What changes for callers is usability: the old clause named a function in the private module `spec`, defined through an opaque table. A client crate verified against `verus/` could not name it (error E0603), nor prove `is_xid_start('a')`; against `verus_fixed`, the same client verifies. The function body and its proof calls are unchanged; the lemmas it calls now conclude the new clause. See `verus_fixed/ISSUES.md`, item 5."
+    },
+    {
+      "key": "crate :: fn is_xid_continue",
+      "value": [
+        "restatement"
+      ],
+      "clauses": {
+        "*": "restatement"
+      },
+      "agent_note": "The `ensures` now states the developer's contract, `result == spec_is_xid_continue(ch)`, word for word as in `verus_human_writtent_spec/src/lib.rs`. It replaces `result == spec::is_xid_continue(ch)`, and the two are equivalent: `lemma_spec_continue` proves `spec_is_xid_continue(ch) == spec::is_xid_continue(ch)` for every `char`. So this is classified as a restatement, not a new guarantee. The classification is by meaning. What changes for callers is usability: the old clause named a function in the private module `spec`, defined through an opaque table. A client crate verified against `verus/` could not name it (error E0603), nor prove `is_xid_start('a')`; against `verus_fixed`, the same client verifies. The function body and its proof calls are unchanged; the lemmas it calls now conclude the new clause. See `verus_fixed/ISSUES.md`, item 5."
+    },
+    {
+      "key": "proofs :: module",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Module documentation only. It now describes the proof in two steps: the tables agree with the ranges (unchanged), and the ranges agree with the developer's spec (new, `lemma_spec_start` and `lemma_spec_continue`)."
+    },
+    {
+      "key": "proofs :: fn lemma_spec_start",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "Relates the reference's vocabulary to the original's: proves `crate::spec_is_xid_start(ch) == crate::spec::is_xid_start(ch)` for every `char`. It first converts membership in the ranges into a computable form, using the original's lemmas `lemma_in_table` and `lemma_in_window_dec`. Then it reveals the table of 702 ranges and asserts `spec_is_xid_start(ch) == in_window_dec(true, 0, nranges(true), c)` `by (compute)`. Verus's interpreter unfolds membership in the 702 ranges into a disjunction of interval tests for the symbolic `ch`, and Z3 proves that disjunction equivalent to the decision tree. It uses no trusted constructs; it relies on Verus's interpreter, as the original's `by (compute_only)` checker already does. Mutation-tested: removing one code point from a range of the developer's spec, or moving a decision-tree threshold, makes it fail. The two bridge lemmas add about 6 s to verification. The section comment before it is counted with it."
+    },
+    {
+      "key": "proofs :: fn lemma_spec_continue",
+      "value": [
+        "bridge"
+      ],
+      "clauses": {},
+      "agent_note": "The XID_Continue counterpart of `lemma_spec_start`: proves `crate::spec_is_xid_continue(ch) == crate::spec::is_xid_continue(ch)` for every `char`, in the same way, over the 821 XID_Continue ranges. Mutation-tested: moving an XID_Continue code point (U+00B7 to U+00B8) or growing its last range makes it fail."
+    },
+    {
+      "key": "proofs :: fn lemma_ascii_start",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "One of the four lemmas that `is_xid_start` and `is_xid_continue` call. Its `requires` is unchanged. Its `ensures` now concludes the developer's spec (`== crate::spec_is_xid_start(ch)` instead of the ranges' `== spec::is_xid_start(ch)`). The body adds one call, `lemma_spec_start(ch)`, to get there from the original conclusion. Nothing else in the proof changed."
+    },
+    {
+      "key": "proofs :: fn lemma_ascii_continue",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "One of the four lemmas that `is_xid_start` and `is_xid_continue` call. Its `requires` is unchanged. Its `ensures` now concludes the developer's spec (`== crate::spec_is_xid_continue(ch)` instead of the ranges' `== spec::is_xid_continue(ch)`). The body adds one call, `lemma_spec_continue(ch)`, to get there from the original conclusion. Nothing else in the proof changed."
+    },
+    {
+      "key": "proofs :: fn lemma_lookup_start",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "One of the four lemmas that `is_xid_start` and `is_xid_continue` call. Its `requires` is unchanged. Its `ensures` now concludes the developer's spec (`== crate::spec_is_xid_start(ch)` instead of the ranges' `== spec::is_xid_start(ch)`); its other conclusion, that the `LEAF` offset is in bounds, is unchanged. The body adds one call, `lemma_spec_start(ch)`, to get there from the original conclusion. Nothing else in the proof changed."
+    },
+    {
+      "key": "proofs :: fn lemma_lookup_continue",
+      "value": [
+        "proof"
+      ],
+      "clauses": {},
+      "agent_note": "One of the four lemmas that `is_xid_start` and `is_xid_continue` call. Its `requires` is unchanged. Its `ensures` now concludes the developer's spec (`== crate::spec_is_xid_continue(ch)` instead of the ranges' `== spec::is_xid_continue(ch)`); its other conclusion, that the `LEAF` offset is in bounds, is unchanged. The body adds one call, `lemma_spec_continue(ch)`, to get there from the original conclusion. Nothing else in the proof changed."
+    },
+    {
+      "key": "spec :: module",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Module documentation only, regenerated by `tools/gen_spec.py`, whose header text was updated. The module is now described as the proof's reference ranges rather than as the specification, and as no longer trusted. The 702 and 821 ranges are unchanged: only documentation lines differ from `verus/src/spec.rs`."
+    },
+    {
+      "key": "spec :: fn is_xid_start",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Doc comment only (\"..., according to the ranges.\"); the definition is unchanged. It is no longer part of the public contract: its only remaining use is the `ensures` of `lemma_spec_start`."
+    },
+    {
+      "key": "spec :: fn is_xid_continue",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Doc comment only (\"..., according to the ranges.\"); the definition is unchanged. It is no longer part of the public contract: its only remaining use is the `ensures` of `lemma_spec_continue`."
+    },
+    {
+      "key": "trusted :: module",
+      "value": [
+        "doc"
+      ],
+      "clauses": {},
+      "agent_note": "Documentation only: the file contains no code. The documented trusted base changed in one respect. The proof is now trusted to match the developer's spec (`spec_is_xid_start`, `spec_is_xid_continue`), and the `ucd-generate` ranges, which the original listed as trusted data, are now checked against it. Item 1 also mentions the `by (compute)` assertions of the new lemmas. No trusted constructs were added (no `assume`, `admit`, `external_body` or axioms), and the crate verifies with `--no-cheating`, so this is classified `doc` rather than `trust`."
+    }
+  ]
+}
