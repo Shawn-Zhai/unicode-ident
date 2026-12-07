@@ -111,6 +111,14 @@ light through the comparison with the developer's spec, which also shows what
 a usable contract looks like: public, and written so that the solver can
 evaluate it.
 
+The developer's spec is not the only fix. With `pub mod spec;` in `verus/`,
+Claude's proof still verifies (54 verified), and a client that calls
+`reveal(unicode_ident::spec::xid_start_table)` proves the same assertions and
+can name the spec. Removing `#[verifier::opaque]` from the tables instead lets
+a client prove the assertions without `reveal`. But it still cannot name the
+spec, since the module is still private, and Claude's `lemma_sorted_step` then
+exceeds Verus's resource limit, even at ten times the default.
+
 ## Other effects, of little consequence here
 
 - **The proof now establishes the developer's exact text,** which a reviewer

@@ -195,6 +195,14 @@ Inside the crate this never showed, because Claude's own proofs could reveal
 the table. A client-crate test would have caught it; here it came to light
 through the comparison with the developer's specification.
 
+A small change to `../verus/` would also have fixed it. With `pub mod spec;`,
+Claude's proof still verifies (54 verified), and a client that calls
+`reveal(unicode_ident::spec::xid_start_table)` proves the same assertions and
+can name the specification. Removing `#[verifier::opaque]` from the tables
+instead lets a client prove the assertions without `reveal`. But it still
+cannot name the specification, and Claude's `lemma_sorted_step` then exceeds
+Verus's resource limit, even at ten times the default.
+
 Neither specification is wrong. Outside Verus, both were evaluated for every
 one of the 1,112,064 `char`s, and compared with three other sources: the
 crate's actual results, `tests/tables/tables.rs`, and Unicode 18.0.0's
